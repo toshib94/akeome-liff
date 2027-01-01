@@ -13,7 +13,6 @@
     }
     canvas { display: block; width: 100%; height: 100%; }
 
-    /* 画面シェイク */
     .shake { animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both; }
     @keyframes shake {
       10%, 90% { transform: translate3d(-4px, 2px, 0); }
@@ -22,13 +21,11 @@
       40%, 60% { transform: translate3d(8px, -6px, 0); }
     }
 
-    /* フラッシュ */
     #flash {
       position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 5;
       transition: opacity 0.25s ease-out;
     }
 
-    /* 上部コンボ＆スコアHUD */
     #hud {
       position: fixed; top: 14px; left: 14px; right: 14px; z-index: 10;
       display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
@@ -46,7 +43,6 @@
     }
     #comboBox.pop { transform: scale(1.35) rotate(-4deg); }
 
-    /* 中央あけおめテロップ */
     #banner {
       position: fixed; inset: 0; display: flex; flex-direction: column;
       align-items: center; justify-content: center; pointer-events: none; z-index: 8;
@@ -69,7 +65,6 @@
     }
     @keyframes rainbow { to { background-position: 200% center; } }
 
-    /* 初回タップ促進 */
     #startOverlay {
       position: fixed; inset: 0; z-index: 20;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -88,7 +83,6 @@
       50% { transform: scale(1.07); }
     }
 
-    /* 下部シェアボタン */
     #footer {
       position: fixed; bottom: 18px; left: 16px; right: 16px; z-index: 12;
       display: flex; gap: 10px; justify-content: center;
@@ -143,13 +137,13 @@
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = "triangle";
-      osc.frequency.setValueAtTime(180, now);
-      osc.frequency.exponentialRampToValueAtTime(920, now + 0.42);
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.7);
       gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.75);
       osc.connect(gain).connect(audioCtx.destination);
       osc.start(now);
-      osc.stop(now + 0.46);
+      osc.stop(now + 0.76);
     }
     function playBoomSound(comboBoost = 0) {
       if (!audioCtx) return;
@@ -238,19 +232,22 @@
     function launchRocket(targetX) {
       ensureAudio();
       const x = targetX ?? (W * (0.2 + Math.random() * 0.6));
-      const targetY = H * (0.18 + Math.random() * 0.25);
+      const targetY = H * (0.22 + Math.random() * 0.18);
       rockets.push({
-        x, y: H + 40, vx: (Math.random() - 0.5) * 2.2,
-        vy: -Math.max(13, H * 0.021),
-        targetY, rot: 0, vrot: (Math.random() - 0.5) * 0.18,
-        size: 62
+        x, y: H + 60,
+        vx: (Math.random() - 0.5) * 1.2,
+        vy: -Math.max(7.5, H * 0.011), // ← ゆっくり上昇させて顔を見せやすく
+        targetY,
+        rot: 0,
+        vrot: (Math.random() - 0.5) * 0.05, // ← 回転を控えめにして誰か分かりやすく
+        size: 115 // ← 打ち上げ玉の顔を約2倍に拡大
       });
       playLaunchSound();
     }
 
     function explode(x, y) {
       const now = performance.now();
-      if (now - lastHit < 1800) combo++; else combo = 1;
+      if (now - lastHit < 2200) combo++; else combo = 1;
       lastHit = now;
       score += 100 * combo;
       scoreEl.textContent = score.toLocaleString();
@@ -273,11 +270,12 @@
 
       if (navigator.vibrate) navigator.vibrate([30, 20, 40]);
 
-      faceBursts.push({ x, y, size: 70, alpha: 1, rot: (Math.random() - 0.5) * 0.5 });
+      // ← 爆発時の顔を大きく・長く表示
+      faceBursts.push({ x, y, size: 130, alpha: 1, rot: (Math.random() - 0.5) * 0.18 });
 
       const label = praises[Math.floor(Math.random() * praises.length)];
       floatingTexts.push({
-        x: x + (Math.random() - 0.5) * 40, y: y - 20,
+        x: x + (Math.random() - 0.5) * 40, y: y - 40,
         text: `+${100 * combo} ${label}`,
         color: combo >= 5 ? "#ffea00" : "#00f2fe",
         alpha: 1, scale: 0.7
@@ -310,10 +308,10 @@
 
       for (let i = rockets.length - 1; i >= 0; i--) {
         const r = rockets[i];
-        r.x += r.vx; r.y += r.vy; r.vy *= 0.985; r.rot += r.vrot;
+        r.x += r.vx; r.y += r.vy; r.vy *= 0.992; r.rot += r.vrot;
 
         particles.push({
-          x: r.x + (Math.random() - 0.5) * 14, y: r.y + r.size * 0.4,
+          x: r.x + (Math.random() - 0.5) * 20, y: r.y + r.size * 0.42,
           vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3,
           life: 0.8, decay: 0.04, size: 3.5, color: "#ffd166", confetti: false
         });
@@ -322,26 +320,24 @@
         ctx.translate(r.x, r.y);
         ctx.rotate(r.rot);
         if (faceImg.complete && faceImg.naturalWidth > 0) {
-          ctx.beginPath();
-          ctx.arc(0, 0, r.size / 2, 0, Math.PI * 2);
-          ctx.clip();
           ctx.drawImage(faceImg, -r.size / 2, -r.size / 2, r.size, r.size);
         } else {
           ctx.fillStyle = "#ffea00";
-          ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.fill();
         }
         ctx.restore();
 
-        if (r.y <= r.targetY || r.vy >= -2) {
+        if (r.y <= r.targetY || r.vy >= -1.2) {
           explode(r.x, r.y);
           rockets.splice(i, 1);
         }
       }
 
+      // ← 爆発時の顔エフェクト（ゆっくり大きく＆長く残る）
       for (let i = faceBursts.length - 1; i >= 0; i--) {
         const f = faceBursts[i];
-        f.size += 12;
-        f.alpha -= 0.045;
+        f.size += 3.2;
+        f.alpha -= 0.016;
         if (f.alpha <= 0) { faceBursts.splice(i, 1); continue; }
         if (faceImg.complete && faceImg.naturalWidth > 0) {
           ctx.save();
@@ -395,14 +391,13 @@
     }
     loop();
 
-    // ===== 操作イベント =====
     const startOverlay = document.getElementById("startOverlay");
     startOverlay.addEventListener("click", () => {
       ensureAudio();
       startOverlay.style.display = "none";
       launchRocket(W * 0.5);
-      setTimeout(() => launchRocket(W * 0.25), 350);
-      setTimeout(() => launchRocket(W * 0.75), 650);
+      setTimeout(() => launchRocket(W * 0.28), 550);
+      setTimeout(() => launchRocket(W * 0.72), 1000);
     });
 
     canvas.addEventListener("pointerdown", (e) => {
@@ -412,10 +407,9 @@
 
     document.getElementById("fireBtn").addEventListener("click", () => {
       launchRocket();
-      setTimeout(() => launchRocket(), 120);
+      setTimeout(() => launchRocket(), 220);
     });
 
-    // ===== LIFF 初期化＆本番シェア =====
     async function initLiff() {
       try {
         await liff.init({ liffId: LIFF_ID });
