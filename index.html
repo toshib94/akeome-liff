@@ -2,97 +2,470 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>あけおめ Flex テスト</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>🎍 2027 あけおめドパ爆発</title>
   <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
   <style>
-    body { font-family: sans-serif; padding: 24px; max-width: 480px; margin: 0 auto; }
-    button { width: 100%; padding: 14px; font-size: 16px; border: 0; border-radius: 8px; background: #06c755; color: #fff; font-weight: bold; }
-    pre { background: #f4f4f4; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #050816; color: #fff; font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* 画面シェイク */
+    .shake { animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both; }
+    @keyframes shake {
+      10%, 90% { transform: translate3d(-4px, 2px, 0); }
+      20%, 80% { transform: translate3d(6px, -4px, 0); }
+      30%, 50%, 70% { transform: translate3d(-8px, 6px, 0); }
+      40%, 60% { transform: translate3d(8px, -6px, 0); }
+    }
+
+    /* フラッシュ */
+    #flash {
+      position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 5;
+      transition: opacity 0.25s ease-out;
+    }
+
+    /* 上部コンボ＆スコアHUD */
+    #hud {
+      position: fixed; top: 14px; left: 14px; right: 14px; z-index: 10;
+      display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none;
+    }
+    .pill {
+      background: rgba(0,0,0,0.45); backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,215,0,0.5); border-radius: 999px;
+      padding: 6px 14px; font-weight: 900; font-size: 14px;
+      text-shadow: 0 0 8px rgba(255,215,0,0.8);
+    }
+    #comboBox {
+      text-align: right; font-weight: 900; font-size: 26px; color: #ffea00;
+      text-shadow: 0 0 12px #ff0055, 0 3px 0 #000;
+      transform: scale(1); transition: transform 0.08s ease;
+    }
+    #comboBox.pop { transform: scale(1.35) rotate(-4deg); }
+
+    /* 中央あけおめテロップ */
+    #banner {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; pointer-events: none; z-index: 8;
+      opacity: 0; transform: scale(0.4);
+      transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.4);
+    }
+    #banner.show { opacity: 1; transform: scale(1); }
+    #banner h1 {
+      margin: 0; font-size: 40px; font-weight: 900; text-align: center; line-height: 1.15;
+      background: linear-gradient(90deg, #ffea00, #ff4d4d, #ff66ff, #00f2fe, #ffea00);
+      background-size: 200% auto;
+      -webkit-background-clip: text; color: transparent;
+      animation: rainbow 2s linear infinite;
+      filter: drop-shadow(0 4px 12px rgba(0,0,0,0.9));
+    }
+    #banner p {
+      margin: 10px 0 0; font-size: 16px; font-weight: 800; color: #fff;
+      background: rgba(0,0,0,0.55); padding: 6px 14px; border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.3);
+    }
+    @keyframes rainbow { to { background-position: 200% center; } }
+
+    /* 初回タップ促進 */
+    #startOverlay {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(27,38,59,0.75), rgba(5,8,22,0.95));
+      cursor: pointer; text-align: center; padding: 24px;
+    }
+    #startBtn {
+      padding: 18px 34px; font-size: 22px; font-weight: 900; color: #111;
+      background: linear-gradient(135deg, #ffe066, #ff9900);
+      border: none; border-radius: 999px;
+      box-shadow: 0 0 28px rgba(255,180,0,0.85), 0 6px 0 #b36200;
+      animation: pulse 1.1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.07); }
+    }
+
+    /* 下部シェアボタン */
+    #footer {
+      position: fixed; bottom: 18px; left: 16px; right: 16px; z-index: 12;
+      display: flex; gap: 10px; justify-content: center;
+    }
+    .btn {
+      flex: 1; max-width: 240px; padding: 12px 14px; border: 0; border-radius: 999px;
+      font-weight: 900; font-size: 14px; color: #fff; cursor: pointer;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+    }
+    #fireBtn { background: linear-gradient(135deg, #ff3b30, #ff9500); }
+    #shareBtn { background: #06c755; }
+    #shareBtn:disabled { opacity: 0.4; }
   </style>
 </head>
 <body>
-  <h2>🎍 2027 あけおめ Flex テスト</h2>
-  <p>ボタンを押すと送信先ピッカーが開きます。まずは自分かテスト用1グループだけ選んでください。</p>
-  <button id="sendBtn" disabled>自分／1グループに送信テスト</button>
-  <pre id="log">初期化中...</pre>
+  <canvas id="c"></canvas>
+  <div id="flash"></div>
+
+  <div id="hud">
+    <div class="pill">SCORE <span id="score">0</span></div>
+    <div id="comboBox">0 COMBO</div>
+  </div>
+
+  <div id="banner">
+    <h1>あけまして<br>おめでとう！</h1>
+    <p id="subMsg">タップ連打でさらにドパ爆発🔥</p>
+  </div>
+
+  <div id="startOverlay">
+    <div style="font-size:14px; opacity:0.85; margin-bottom:14px;">🔊 音あり推奨・画面タップで打ち上げ！</div>
+    <button id="startBtn">🎍 2027年を打ち上げる</button>
+  </div>
+
+  <div id="footer">
+    <button id="fireBtn" class="btn">🚀 連打で打ち上げ</button>
+    <button id="shareBtn" class="btn" disabled>LINEでシェア</button>
+  </div>
 
   <script>
     const LIFF_ID = "2013515434-jn2zYv4J";
-    const SELF_LIFF_URL = `https://liff.line.me/${LIFF_ID}`;
+    const FACE_IMG_SRC = "IMG_7504.PNG";
 
-    const flexMessage = {
-      type: "flex",
-      altText: "あけましておめでとうございます！2027（テスト）",
-      contents: {
-        type: "bubble",
-        hero: {
-          type: "box",
-          layout: "vertical",
-          backgroundColor: "#1B263B",
-          paddingAll: "20px",
-          contents: [
-            { type: "text", text: "TEST • 2027", color: "#E0C068", size: "xs", weight: "bold" },
-            { type: "text", text: "あけましておめでとうございます！", color: "#FFFFFF", size: "lg", weight: "bold", wrap: true, margin: "sm" }
-          ]
-        },
-        body: {
-          type: "box",
-          layout: "vertical",
-          contents: [
-            { type: "text", text: "テスト送信のFlexカードです。", size: "sm", color: "#333333", wrap: true }
-          ]
-        },
-        footer: {
-          type: "box",
-          layout: "vertical",
-          contents: [
-            {
-              type: "button",
-              style: "primary",
-              color: "#C83E37",
-              action: {
-                type: "uri",
-                label: "演出ページを開く",
-                uri: SELF_LIFF_URL
-              }
-            }
-          ]
-        }
+    // ===== Web Audio（効果音） =====
+    let audioCtx = null;
+    function ensureAudio() {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+    function playLaunchSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(180, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.42);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.46);
+    }
+    function playBoomSound(comboBoost = 0) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(150, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.35);
+      g.gain.setValueAtTime(0.35, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.connect(g).connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+
+      const bufSize = audioCtx.sampleRate * 0.45;
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.28));
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+      const ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.22, now);
+      noise.connect(ng).connect(audioCtx.destination);
+      noise.start(now);
+
+      const coin = audioCtx.createOscillator();
+      const cg = audioCtx.createGain();
+      coin.type = "sine";
+      const base = 660 + Math.min(comboBoost * 45, 700);
+      coin.frequency.setValueAtTime(base, now + 0.03);
+      coin.frequency.setValueAtTime(base * 1.25, now + 0.09);
+      cg.gain.setValueAtTime(0.11, now + 0.03);
+      cg.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+      coin.connect(cg).connect(audioCtx.destination);
+      coin.start(now + 0.03);
+      coin.stop(now + 0.3);
+    }
+
+    // ===== Canvas演出 =====
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const flashEl = document.getElementById("flash");
+    const scoreEl = document.getElementById("score");
+    const comboBox = document.getElementById("comboBox");
+    const banner = document.getElementById("banner");
+    const subMsg = document.getElementById("subMsg");
+
+    const faceImg = new Image();
+    faceImg.src = FACE_IMG_SRC;
+
+    let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      W = window.innerWidth; H = window.innerHeight;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    const stars = Array.from({ length: 70 }, () => ({
+      x: Math.random() * W, y: Math.random() * H * 0.75, r: Math.random() * 1.8 + 0.4, a: Math.random()
+    }));
+
+    const rockets = [];
+    const particles = [];
+    const floatingTexts = [];
+    const faceBursts = [];
+
+    let score = 0;
+    let combo = 0;
+    let lastHit = 0;
+    let fever = false;
+    let bannerShown = false;
+
+    const praises = ["SUPER!!", "GOD!!", "脳汁MAX!!", "大吉確定!!", "2027優勝!!", "ULTRA!!", "JACKPOT!!"];
+
+    function triggerShakeAndFlash() {
+      document.body.classList.remove("shake");
+      void document.body.offsetWidth;
+      document.body.classList.add("shake");
+      flashEl.style.opacity = "0.55";
+      setTimeout(() => { flashEl.style.opacity = "0"; }, 60);
+    }
+
+    function launchRocket(targetX) {
+      ensureAudio();
+      const x = targetX ?? (W * (0.2 + Math.random() * 0.6));
+      const targetY = H * (0.18 + Math.random() * 0.25);
+      rockets.push({
+        x, y: H + 40, vx: (Math.random() - 0.5) * 2.2,
+        vy: -Math.max(13, H * 0.021),
+        targetY, rot: 0, vrot: (Math.random() - 0.5) * 0.18,
+        size: 62
+      });
+      playLaunchSound();
+    }
+
+    function explode(x, y) {
+      const now = performance.now();
+      if (now - lastHit < 1800) combo++; else combo = 1;
+      lastHit = now;
+      score += 100 * combo;
+      scoreEl.textContent = score.toLocaleString();
+      comboBox.textContent = `${combo} COMBO`;
+      comboBox.classList.add("pop");
+      setTimeout(() => comboBox.classList.remove("pop"), 90);
+
+      if (combo >= 5 && !fever) {
+        fever = true;
+        subMsg.textContent = "🔥 FEVER TIME 突入！連打止めるな！ 🔥";
       }
-    };
 
-    const logEl = document.getElementById("log");
-    const log = (msg) => { logEl.textContent += "\n" + msg; };
+      if (!bannerShown) {
+        bannerShown = true;
+        banner.classList.add("show");
+      }
 
-    async function init() {
-      try {
-        await liff.init({ liffId: LIFF_ID });
-        if (!liff.isLoggedIn()) {
-          liff.login();
-          return;
-        }
-        log("LIFF初期化OK: " + liff.getContext()?.type);
-        if (!liff.isApiAvailable("shareTargetPicker")) {
-          log("警告: shareTargetPicker が利用できません（設定・権限を確認）");
-          return;
-        }
-        document.getElementById("sendBtn").disabled = false;
-      } catch (e) {
-        log("初期化エラー: " + e.message);
+      playBoomSound(combo);
+      triggerShakeAndFlash();
+
+      if (navigator.vibrate) navigator.vibrate([30, 20, 40]);
+
+      faceBursts.push({ x, y, size: 70, alpha: 1, rot: (Math.random() - 0.5) * 0.5 });
+
+      const label = praises[Math.floor(Math.random() * praises.length)];
+      floatingTexts.push({
+        x: x + (Math.random() - 0.5) * 40, y: y - 20,
+        text: `+${100 * combo} ${label}`,
+        color: combo >= 5 ? "#ffea00" : "#00f2fe",
+        alpha: 1, scale: 0.7
+      });
+
+      const hueBase = Math.random() * 360;
+      const count = fever ? 110 : 75;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const spd = 2.5 + Math.random() * 9.5;
+        particles.push({
+          x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          life: 1, decay: 0.012 + Math.random() * 0.018,
+          size: 2.5 + Math.random() * 4.5,
+          color: `hsl(${(hueBase + Math.random() * 80) % 360}, 100%, 60%)`,
+          confetti: i % 4 === 0
+        });
       }
     }
 
-    document.getElementById("sendBtn").addEventListener("click", async () => {
-      try {
-        const res = await liff.shareTargetPicker([flexMessage], { isMultiple: false });
-        log("送信結果: " + JSON.stringify(res));
-      } catch (e) {
-        log("送信エラー: " + (e.message || JSON.stringify(e)));
+    function loop() {
+      ctx.fillStyle = fever ? "rgba(18, 5, 36, 0.24)" : "rgba(5, 8, 22, 0.26)";
+      ctx.fillRect(0, 0, W, H);
+
+      for (const s of stars) {
+        s.a += 0.03;
+        ctx.fillStyle = `rgba(255,255,255,${0.35 + Math.sin(s.a) * 0.35})`;
+        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
       }
+
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.x += r.vx; r.y += r.vy; r.vy *= 0.985; r.rot += r.vrot;
+
+        particles.push({
+          x: r.x + (Math.random() - 0.5) * 14, y: r.y + r.size * 0.4,
+          vx: (Math.random() - 0.5) * 2, vy: 2 + Math.random() * 3,
+          life: 0.8, decay: 0.04, size: 3.5, color: "#ffd166", confetti: false
+        });
+
+        ctx.save();
+        ctx.translate(r.x, r.y);
+        ctx.rotate(r.rot);
+        if (faceImg.complete && faceImg.naturalWidth > 0) {
+          ctx.beginPath();
+          ctx.arc(0, 0, r.size / 2, 0, Math.PI * 2);
+          ctx.clip();
+          ctx.drawImage(faceImg, -r.size / 2, -r.size / 2, r.size, r.size);
+        } else {
+          ctx.fillStyle = "#ffea00";
+          ctx.beginPath(); ctx.arc(0, 0, 14, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        if (r.y <= r.targetY || r.vy >= -2) {
+          explode(r.x, r.y);
+          rockets.splice(i, 1);
+        }
+      }
+
+      for (let i = faceBursts.length - 1; i >= 0; i--) {
+        const f = faceBursts[i];
+        f.size += 12;
+        f.alpha -= 0.045;
+        if (f.alpha <= 0) { faceBursts.splice(i, 1); continue; }
+        if (faceImg.complete && faceImg.naturalWidth > 0) {
+          ctx.save();
+          ctx.globalAlpha = f.alpha;
+          ctx.translate(f.x, f.y);
+          ctx.rotate(f.rot);
+          ctx.drawImage(faceImg, -f.size / 2, -f.size / 2, f.size, f.size);
+          ctx.restore();
+        }
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx; p.y += p.vy; p.vy += 0.12; p.vx *= 0.985;
+        p.life -= p.decay;
+        if (p.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        if (p.confetti) {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.life * 10);
+          ctx.fillRect(-p.size, -p.size / 2, p.size * 2, p.size);
+        } else {
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const t = floatingTexts[i];
+        t.y -= 1.8;
+        t.scale += (1.2 - t.scale) * 0.2;
+        t.alpha -= 0.022;
+        if (t.alpha <= 0) { floatingTexts.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = t.alpha;
+        ctx.translate(t.x, t.y);
+        ctx.scale(t.scale, t.scale);
+        ctx.font = "900 22px sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#000";
+        ctx.strokeText(t.text, 0, 0);
+        ctx.fillStyle = t.color;
+        ctx.fillText(t.text, 0, 0);
+        ctx.restore();
+      }
+
+      requestAnimationFrame(loop);
+    }
+    loop();
+
+    // ===== 操作イベント =====
+    const startOverlay = document.getElementById("startOverlay");
+    startOverlay.addEventListener("click", () => {
+      ensureAudio();
+      startOverlay.style.display = "none";
+      launchRocket(W * 0.5);
+      setTimeout(() => launchRocket(W * 0.25), 350);
+      setTimeout(() => launchRocket(W * 0.75), 650);
     });
 
-    init();
+    canvas.addEventListener("pointerdown", (e) => {
+      if (startOverlay.style.display !== "none") return;
+      launchRocket(e.clientX);
+    });
+
+    document.getElementById("fireBtn").addEventListener("click", () => {
+      launchRocket();
+      setTimeout(() => launchRocket(), 120);
+    });
+
+    // ===== LIFF 初期化＆本番シェア =====
+    async function initLiff() {
+      try {
+        await liff.init({ liffId: LIFF_ID });
+        if (liff.isApiAvailable("shareTargetPicker")) {
+          document.getElementById("shareBtn").disabled = false;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    document.getElementById("shareBtn").addEventListener("click", async () => {
+      const msg = {
+        type: "flex",
+        altText: "あけましておめでとうございます！2027",
+        contents: {
+          type: "bubble",
+          hero: {
+            type: "box",
+            layout: "vertical",
+            backgroundColor: "#0B1026",
+            paddingAll: "22px",
+            contents: [
+              { type: "text", text: "HAPPY NEW YEAR 2027", color: "#FFE066", size: "xs", weight: "bold" },
+              { type: "text", text: "あけましておめでとうございます！", color: "#FFFFFF", size: "xl", weight: "bold", wrap: true, margin: "sm" },
+              { type: "text", text: "今年もよろしくお願いします🎍", color: "#DCE3EC", size: "sm", wrap: true, margin: "sm" }
+            ]
+          },
+          footer: {
+            type: "box",
+            layout: "vertical",
+            contents: [
+              {
+                type: "button",
+                style: "primary",
+                color: "#FF3B30",
+                action: {
+                  type: "uri",
+                  label: "🎆 花火を打ち上げる（音あり）",
+                  uri: `https://liff.line.me/${LIFF_ID}`
+                }
+              }
+            ]
+          }
+        }
+      };
+      await liff.shareTargetPicker([msg], { isMultiple: true });
+    });
+
+    initLiff();
   </script>
 </body>
 </html>
