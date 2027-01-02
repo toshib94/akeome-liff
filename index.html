@@ -13,12 +13,12 @@
     }
     canvas { display: block; width: 100%; height: 100%; }
 
-    .shake { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+    .shake { animation: shake 0.35s cubic-bezier(.36,.07,.19,.97) both; }
     @keyframes shake {
-      10%, 90% { transform: translate3d(-2px, 1px, 0); }
-      20%, 80% { transform: translate3d(3px, -2px, 0); }
-      30%, 50%, 70% { transform: translate3d(-4px, 3px, 0); }
-      40%, 60% { transform: translate3d(4px, -3px, 0); }
+      10%, 90% { transform: translate3d(-4px, 2px, 0); }
+      20%, 80% { transform: translate3d(6px, -4px, 0); }
+      30%, 50%, 70% { transform: translate3d(-8px, 6px, 0); }
+      40%, 60% { transform: translate3d(8px, -6px, 0); }
     }
 
     #flash {
@@ -49,7 +49,7 @@
     #timerText {
       position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
       font-size: 24px; font-weight: 900; color: #ffea00;
-      background: rgba(255,0,85,0.8); padding: 4px 16px; border-radius: 999px;
+      background: rgba(255,0,85,0.85); padding: 4px 16px; border-radius: 999px;
       box-shadow: 0 0 15px rgba(255,0,85,0.6); z-index: 11;
       animation: pulse 1s infinite; display: none;
     }
@@ -109,7 +109,7 @@
   <div id="startOverlay">
     <div style="font-size:15px; opacity:0.9; margin-bottom:12px; line-height:1.4;">
       🔊 音あり推奨<br>
-      3秒間打ち上げ ➔ その後スイカゲーム突入！🍉
+      3秒間ドパ花火 ➔ スイカゲーム突入！🍉
     </div>
     <button id="startBtn">🎍 2027年を打ち上げる！</button>
   </div>
@@ -122,14 +122,16 @@
   <script>
     const LIFF_ID = "2013515434-jn2zYv4J";
 
-    // 5段階の顔画像＆設定 (Lv1 〜 Lv5)
+    // 6段階の顔画像＆設定 (Lv1 〜 Lv6)
     const LV_SETTINGS = {
-      1: { r: 21, label: "Lv1 プチ", color: "#ff9f43", pts: 2,  src: "IMG_7523.png" },
-      2: { r: 35, label: "Lv2 中顔", color: "#ee5253", pts: 4,  src: "IMG_7504.png" },
-      3: { r: 52, label: "Lv3 大顔", color: "#10ac84", pts: 8,  src: "IMG_7525.png" },
-      4: { r: 72, label: "Lv4 特大", color: "#54a0ff", pts: 16, src: "IMG_7521.png" },
-      5: { r: 95, label: "Lv5 スイカ級", color: "#ffd32a", pts: 32, src: "IMG_7519.png" }
+      1: { r: 21,  label: "Lv1", pts: 2,  src: "IMG_7523.png" },
+      2: { r: 34,  label: "Lv2", pts: 4,  src: "IMG_7504.png" },
+      3: { r: 49,  label: "Lv3", pts: 8,  src: "IMG_7525.png" },
+      4: { r: 66,  label: "Lv4", pts: 16, src: "IMG_7521.png" },
+      5: { r: 84,  label: "Lv5", pts: 32, src: "IMG_7519.png" },
+      6: { r: 104, label: "Lv6", pts: 64, src: "IMG_7526.jpeg" }
     };
+    const MAX_LEVEL = 6;
 
     const faceImages = {};
     for (const [lv, cfg] of Object.entries(LV_SETTINGS)) {
@@ -158,6 +160,26 @@
       osc.stop(now + duration);
     }
 
+    function playBoomSound(comboBoost = 0) {
+      if (!audioCtx) return;
+      playSound(150, 32, 0.4, "sine", 0.55);
+
+      const now = audioCtx.currentTime;
+      const bufSize = Math.floor(audioCtx.sampleRate * 0.45);
+      const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufSize * 0.28));
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buf;
+      const ng = audioCtx.createGain();
+      ng.gain.setValueAtTime(0.32, now);
+      noise.connect(ng).connect(audioCtx.destination);
+      noise.start(now);
+
+      const base = 660 + Math.min(comboBoost * 45, 700);
+      playSound(base, base * 1.25, 0.25, "sine", 0.14);
+    }
+
     const canvas = document.getElementById("c");
     const ctx = canvas.getContext("2d");
     const flashEl = document.getElementById("flash");
@@ -180,52 +202,87 @@
     let phase = "start";
     let startTime = 0;
     let score = 0;
+    let combo = 0;
+    let lastHit = 0;
     let gameOverTimer = 0;
 
     const rockets = [];
     const particles = [];
     const faceBursts = [];
+    const floatingTexts = [];
 
     const fruits = [];
     let nextLevel = 1;
     let currentDropX = W / 2;
     let lastDropTime = 0;
 
-    function triggerFlash() {
-      flashEl.style.opacity = "0.45";
+    const praises = ["SUPER!!", "GOD!!", "脳汁MAX!!", "大吉確定!!", "2027優勝!!", "ULTRA!!", "JACKPOT!!"];
+
+    function pickSpawnLevel() {
+      // Lv3以降が直接降ってこないよう、Lv1(75%)・Lv2(25%)のみ抽選
+      return Math.random() < 0.75 ? 1 : 2;
+    }
+
+    function triggerShakeAndFlash() {
+      document.body.classList.remove("shake");
+      void document.body.offsetWidth;
+      document.body.classList.add("shake");
+      flashEl.style.opacity = "0.6";
       setTimeout(() => { flashEl.style.opacity = "0"; }, 70);
     }
 
     function launchRocket(targetX) {
       ensureAudio();
       const x = targetX ?? (W * (0.2 + Math.random() * 0.6));
-      const targetY = H * (0.25 + Math.random() * 0.15);
+      const targetY = H * (0.22 + Math.random() * 0.16);
       rockets.push({
-        x, y: H + 50,
-        vx: (Math.random() - 0.5) * 1.5,
-        vy: -Math.max(8, H * 0.012),
+        x, y: H + 60,
+        vx: (Math.random() - 0.5) * 1.2,
+        vy: -Math.max(7.5, H * 0.011),
         targetY, rot: 0, vrot: (Math.random() - 0.5) * 0.04,
-        size: 90
+        size: 115
       });
-      playSound(150, 700, 0.6, "triangle", 0.08);
+      playSound(160, 760, 0.7, "triangle", 0.14);
     }
 
     function explodeFirework(x, y) {
-      score += 100;
-      scoreEl.textContent = score;
-      playSound(140, 35, 0.4, "sine", 0.4);
-      triggerFlash();
+      const now = performance.now();
+      combo = (now - lastHit < 2200) ? combo + 1 : 1;
+      lastHit = now;
 
-      faceBursts.push({ x, y, size: 120, alpha: 1, rot: (Math.random() - 0.5) * 0.2 });
+      const pts = 100 * combo;
+      score += pts;
+      scoreEl.textContent = score.toLocaleString();
+      playBoomSound(combo);
+      triggerShakeAndFlash();
 
-      for (let i = 0; i < 50; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 1.5 + Math.random() * 6;
+      if (navigator.vibrate) navigator.vibrate([30, 20, 40]);
+
+      faceBursts.push({ x, y, size: 140, alpha: 1, rot: (Math.random() - 0.5) * 0.18 });
+
+      floatingTexts.push({
+        x: x + (Math.random() - 0.5) * 40,
+        y: y - 40,
+        text: `+${pts} ${praises[Math.floor(Math.random() * praises.length)]}`,
+        color: combo >= 3 ? "#ffea00" : "#00f2fe",
+        alpha: 1,
+        scale: 0.7
+      });
+
+      const hueBase = Math.random() * 360;
+      const count = 105;
+      for (let i = 0; i < count; i++) {
+        const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+        const spd = 2.5 + Math.random() * 9.5;
         particles.push({
-          x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-          life: 1, decay: 0.02 + Math.random() * 0.02,
-          size: 2.5 + Math.random() * 3.5,
-          color: `hsl(${Math.random() * 360}, 100%, 60%)`
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 1,
+          decay: 0.012 + Math.random() * 0.016,
+          size: 2.5 + Math.random() * 4.5,
+          color: `hsl(${(hueBase + Math.random() * 90) % 360}, 100%, 60%)`,
+          confetti: i % 4 === 0
         });
       }
     }
@@ -243,14 +300,13 @@
         x: clampedX, y: 110,
         vx: 0, vy: 0,
         lv, r: settings.r,
-        bounce: 0.2, rot: 0, vrot: 0
+        rot: 0
       });
 
       playSound(380, 220, 0.15, "triangle", 0.1);
 
-      nextLevel = Math.floor(Math.random() * 3) + 1;
+      nextLevel = pickSpawnLevel();
       nextLevelEl.textContent = LV_SETTINGS[nextLevel].label;
-      nextLevelEl.style.color = LV_SETTINGS[nextLevel].color;
     }
 
     function updatePhysics() {
@@ -296,32 +352,34 @@
 
               playSound(260 + f1.lv * 60, 520 + f1.lv * 80, 0.28, "sine", 0.25);
 
-              for (let k = 0; k < 18; k++) {
+              for (let k = 0; k < 24; k++) {
                 const ang = Math.random() * Math.PI * 2;
-                const spd = 2 + Math.random() * 4;
+                const spd = 2 + Math.random() * 5;
                 particles.push({
                   x: midX, y: midY, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
-                  life: 1, decay: 0.03, size: 3 + Math.random() * 3,
-                  color: LV_SETTINGS[f1.lv].color
+                  life: 1, decay: 0.025, size: 3 + Math.random() * 3.5,
+                  color: `hsl(${(f1.lv * 55 + Math.random() * 40) % 360}, 100%, 65%)`,
+                  confetti: false
                 });
               }
 
               fruits.splice(j, 1);
               fruits.splice(i, 1);
 
-              if (nextLv <= 5) {
+              if (nextLv <= MAX_LEVEL) {
                 fruits.push({
                   x: midX, y: midY,
                   vx: (Math.random() - 0.5) * 2, vy: -2,
                   lv: nextLv, r: LV_SETTINGS[nextLv].r,
-                  bounce: 0.15, rot: 0, vrot: 0
+                  rot: 0
                 });
                 score += LV_SETTINGS[nextLv].pts * 10;
               } else {
-                score += 500;
-                playSound(600, 1200, 0.5, "triangle", 0.3);
+                score += 1000;
+                triggerShakeAndFlash();
+                playSound(600, 1200, 0.55, "triangle", 0.35);
               }
-              scoreEl.textContent = score;
+              scoreEl.textContent = score.toLocaleString();
               return;
             }
 
@@ -347,9 +405,7 @@
 
       let overLine = false;
       for (const f of fruits) {
-        if (f.y - f.r < boxTop + 15) {
-          overLine = true;
-        }
+        if (f.y - f.r < boxTop + 15) overLine = true;
       }
       if (overLine) {
         gameOverTimer++;
@@ -373,7 +429,7 @@
         ctx.clip();
         ctx.drawImage(img, -r, -r, r * 2, r * 2);
       } else {
-        ctx.fillStyle = "#ffea00";
+        ctx.fillStyle = "rgba(255,255,255,0.22)";
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.fill();
@@ -382,14 +438,14 @@
     }
 
     function loop() {
-      ctx.fillStyle = "#050816";
+      ctx.fillStyle = phase === "fireworks" ? "rgba(5, 8, 22, 0.26)" : "#050816";
       ctx.fillRect(0, 0, W, H);
 
-      ctx.fillStyle = "rgba(255,255,255,0.25)";
-      for (let i = 0; i < 30; i++) {
+      ctx.fillStyle = "rgba(255,255,255,0.28)";
+      for (let i = 0; i < 36; i++) {
         const sx = (Math.sin(i * 1234) * 0.5 + 0.5) * W;
         const sy = (Math.cos(i * 5678) * 0.5 + 0.5) * H;
-        ctx.fillRect(sx, sy, 1.5, 1.5);
+        ctx.fillRect(sx, sy, 1.6, 1.6);
       }
 
       if (phase === "fireworks") {
@@ -407,19 +463,28 @@
             modeNotice.classList.remove("show");
             phase = "suika";
             nextBox.style.display = "block";
-            nextLevel = 1;
-            nextLevelEl.textContent = LV_SETTINGS[1].label;
-            nextLevelEl.style.color = LV_SETTINGS[1].color;
+            nextLevel = pickSpawnLevel();
+            nextLevelEl.textContent = LV_SETTINGS[nextLevel].label;
           }, 1800);
         }
 
         const fwImg = faceImages[2];
         for (let i = rockets.length - 1; i >= 0; i--) {
           const r = rockets[i];
-          r.x += r.vx; r.y += r.vy; r.vy *= 0.99; r.rot += r.vrot;
+          r.x += r.vx; r.y += r.vy; r.vy *= 0.992; r.rot += r.vrot;
+
+          particles.push({
+            x: r.x + (Math.random() - 0.5) * 18,
+            y: r.y + r.size * 0.42,
+            vx: (Math.random() - 0.5) * 2,
+            vy: 2 + Math.random() * 3,
+            life: 0.8, decay: 0.04, size: 3.2,
+            color: "#ffd166", confetti: false
+          });
+
           drawFaceCircle(fwImg, r.x, r.y, r.size / 2, r.rot);
 
-          if (r.y <= r.targetY || r.vy >= -1) {
+          if (r.y <= r.targetY || r.vy >= -1.2) {
             explodeFirework(r.x, r.y);
             rockets.splice(i, 1);
           }
@@ -427,7 +492,7 @@
 
         for (let i = faceBursts.length - 1; i >= 0; i--) {
           const f = faceBursts[i];
-          f.size += 4; f.alpha -= 0.025;
+          f.size += 3.2; f.alpha -= 0.017;
           if (f.alpha <= 0) { faceBursts.splice(i, 1); continue; }
           ctx.save();
           ctx.globalAlpha = f.alpha;
@@ -442,8 +507,8 @@
         const boxTop = 140;
         const boxBottom = H - 75;
 
-        ctx.strokeStyle = "rgba(255,255,255,0.15)";
-        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(255,255,255,0.16)";
+        ctx.lineWidth = 3;
         ctx.strokeRect(12, boxTop, W - 24, boxBottom - boxTop);
 
         ctx.strokeStyle = gameOverTimer > 30 ? `rgba(255,0,0,${0.3 + Math.sin(Date.now() * 0.01) * 0.4})` : "rgba(255, 60, 60, 0.4)";
@@ -463,27 +528,14 @@
 
           const set = LV_SETTINGS[nextLevel];
           ctx.save();
-          ctx.globalAlpha = 0.65;
+          ctx.globalAlpha = 0.68;
           drawFaceCircle(faceImages[nextLevel], currentDropX, 110, set.r, 0);
           ctx.restore();
         }
 
+        // 枠なし・透明で顔画像のみ描画
         for (const f of fruits) {
-          ctx.fillStyle = LV_SETTINGS[f.lv].color;
-          ctx.beginPath(); ctx.arc(f.x, f.y, f.r + 3, 0, Math.PI * 2); ctx.fill();
-
           drawFaceCircle(faceImages[f.lv], f.x, f.y, f.r, f.rot);
-
-          ctx.save();
-          ctx.translate(f.x, f.y);
-          ctx.fillStyle = "rgba(0,0,0,0.7)";
-          ctx.beginPath(); ctx.arc(0, f.r - 8, 11, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = "#fff";
-          ctx.font = "900 10px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(`L${f.lv}`, 0, f.r - 8);
-          ctx.restore();
         }
 
         if (phase === "gameover") {
@@ -495,19 +547,45 @@
           ctx.fillText("GAME OVER", W / 2, H / 2 - 20);
           ctx.fillStyle = "#fff";
           ctx.font = "700 18px sans-serif";
-          ctx.fillText(`最終スコア: ${score}点`, W / 2, H / 2 + 20);
+          ctx.fillText(`最終スコア: ${score.toLocaleString()}点`, W / 2, H / 2 + 20);
         }
       }
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
-        p.x += p.vx; p.y += p.vy; p.vy += 0.08;
+        p.x += p.vx; p.y += p.vy; p.vy += 0.1; p.vx *= 0.985;
         p.life -= p.decay;
         if (p.life <= 0) { particles.splice(i, 1); continue; }
         ctx.save();
         ctx.globalAlpha = p.life;
         ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        if (p.confetti) {
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.life * 10);
+          ctx.fillRect(-p.size, -p.size / 2, p.size * 2, p.size);
+        } else {
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const t = floatingTexts[i];
+        t.y -= 1.8;
+        t.scale += (1.2 - t.scale) * 0.2;
+        t.alpha -= 0.022;
+        if (t.alpha <= 0) { floatingTexts.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = t.alpha;
+        ctx.translate(t.x, t.y);
+        ctx.scale(t.scale, t.scale);
+        ctx.font = "900 22px sans-serif";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#000";
+        ctx.strokeText(t.text, 0, 0);
+        ctx.fillStyle = t.color;
+        ctx.fillText(t.text, 0, 0);
         ctx.restore();
       }
 
@@ -523,10 +601,11 @@
       phase = "fireworks";
       startTime = Date.now();
       launchRocket(W * 0.5);
-      setTimeout(() => launchRocket(W * 0.28), 400);
-      setTimeout(() => launchRocket(W * 0.72), 800);
-      setTimeout(() => launchRocket(W * 0.45), 1300);
-      setTimeout(() => launchRocket(W * 0.65), 1800);
+      setTimeout(() => launchRocket(W * 0.25), 350);
+      setTimeout(() => launchRocket(W * 0.75), 700);
+      setTimeout(() => launchRocket(W * 0.4), 1150);
+      setTimeout(() => launchRocket(W * 0.65), 1600);
+      setTimeout(() => launchRocket(W * 0.5), 2050);
     });
 
     canvas.addEventListener("pointerdown", (e) => {
@@ -539,15 +618,15 @@
     });
 
     canvas.addEventListener("pointermove", (e) => {
-      if (phase === "suika") {
-        currentDropX = e.clientX;
-      }
+      if (phase === "suika") currentDropX = e.clientX;
     });
 
     retryBtn.addEventListener("click", () => {
       fruits.length = 0;
       particles.length = 0;
+      floatingTexts.length = 0;
       score = 0;
+      combo = 0;
       scoreEl.textContent = "0";
       gameOverTimer = 0;
       retryBtn.style.display = "none";
@@ -555,6 +634,8 @@
       phase = "fireworks";
       startTime = Date.now();
       launchRocket(W * 0.5);
+      setTimeout(() => launchRocket(W * 0.3), 450);
+      setTimeout(() => launchRocket(W * 0.7), 900);
     });
 
     async function initLiff() {
@@ -571,7 +652,7 @@
     document.getElementById("shareBtn").addEventListener("click", async () => {
       const msg = {
         type: "flex",
-        altText: `あけおめスイカゲームで ${score}点 獲得！🍉`,
+        altText: `あけおめスイカゲームで ${score.toLocaleString()}点 獲得！🍉`,
         contents: {
           type: "bubble",
           hero: {
@@ -581,8 +662,8 @@
             paddingAll: "22px",
             contents: [
               { type: "text", text: "🎍 2027 あけおめスイカゲーム 🍉", color: "#FFE066", size: "xs", weight: "bold" },
-              { type: "text", text: `私の記録: ${score} 点！`, color: "#FFFFFF", size: "xl", weight: "bold", wrap: true, margin: "sm" },
-              { type: "text", text: "3秒打ち上げ ➔ スイカゲームに突入！\n顔を合体させて最高記録を目指そう🔥", color: "#DCE3EC", size: "sm", wrap: true, margin: "sm" }
+              { type: "text", text: `私の記録: ${score.toLocaleString()} 点！`, color: "#FFFFFF", size: "xl", weight: "bold", wrap: true, margin: "sm" },
+              { type: "text", text: "3秒ドパ花火 ➔ スイカゲームに突入！\n顔を合体させてLv6を目指そう🔥", color: "#DCE3EC", size: "sm", wrap: true, margin: "sm" }
             ]
           },
           footer: {
